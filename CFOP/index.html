@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Ergonomic Rubik's Cross Solver</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: rgba(30, 41, 59, 0.7);
+            --text: #f8fafc;
+            --acc: #38bdf8;
+            --acc-hover: #0284c7;
+            --acc-green: #22c55e;
+            --acc-green-hover: #16a34a;
+            --acc-red: #ef4444;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
+            font-family: 'Inter', sans-serif;
+            color: var(--text);
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .ui-layer {
+            position: absolute;
+            z-index: 10;
+            pointer-events: none;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .glass-panel {
+            background: var(--panel);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            pointer-events: auto;
+        }
+
+        header {
+            align-self: center;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2.5rem;
+            font-weight: 800;
+            letter-spacing: -1px;
+            background: linear-gradient(135deg, #fff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .controls-container {
+            display: flex;
+            gap: 20px;
+            align-items: flex-end;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .label {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+
+        select,
+        button {
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            padding: 12px 20px;
+            border-radius: 8px;
+            border: none;
+            outline: none;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        select {
+            background: rgba(15, 23, 42, 0.8);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            appearance: none;
+            padding-right: 40px;
+        }
+
+        select:hover {
+            border-color: var(--acc);
+        }
+
+        .btn {
+            font-weight: 600;
+            color: white;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:active {
+            transform: scale(0.96);
+        }
+
+        .btn-blue {
+            background: linear-gradient(135deg, var(--acc), var(--acc-hover));
+        }
+
+        .btn-blue:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
+        }
+
+        .btn-green {
+            background: linear-gradient(135deg, var(--acc-green), var(--acc-green-hover));
+        }
+
+        .btn-green:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(34, 197, 94, 0.4);
+        }
+
+        .btn-red {
+            background: linear-gradient(135deg, var(--acc-red), #b91c1c);
+            display: none;
+        }
+
+        #solve-info {
+            align-self: center;
+            min-width: 400px;
+            display: none;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 40px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 10px;
+        }
+
+        .info-row:last-child {
+            border: none;
+            padding: 0;
+        }
+
+        .info-val {
+            font-weight: 800;
+            font-size: 1.2rem;
+            color: var(--acc);
+        }
+
+        .path-val {
+            font-family: monospace;
+            font-size: 1.1rem;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 4px 8px;
+            border-radius: 6px;
+            letter-spacing: 1px;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            z-index: 50;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top-color: var(--acc);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container"></div>
+    <div class="ui-layer">
+        <header class="glass-panel">
+            <h1>Cross Solver</h1>
+        </header>
+
+        <div id="loading" class="glass-panel">
+            <div class="spinner"></div>
+            <span class="label">Szukanie rozwiązania...</span>
+        </div>
+
+        <section id="solve-info" class="glass-panel">
+            <div class="info-row">
+                <span class="label">Sekwencja</span>
+                <span id="solve-path" class="path-val">-</span>
+            </div>
+            <div class="info-row">
+                <span class="label">Koszt Ergonomiczny</span>
+                <span id="solve-cost" class="info-val">-</span>
+            </div>
+        </section>
+
+        <section class="controls-container glass-panel">
+            <div class="control-group">
+                <span class="label">Cel ułożenia</span>
+                <select id="goal-select">
+                    <option value="cross">Zwykły Krzyż (Cross)</option>
+                    <option value="xcross">X-Cross (Krzyż + 1 Para)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <span class="label">Zakres kolorów</span>
+                <select id="color-mode">
+                    <option value="white">Tylko Biały</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <span class="label">Prędkość animacji</span>
+                <select id="speed-select">
+                    <option value="1">Normalna</option>
+                    <option value="2">Szybka</option>
+                </select>
+            </div>
+            <button id="scramble-btn" class="btn btn-blue">Scramble (10)</button>
+            <button id="back-btn" class="btn btn-blue" style="display: none;">Back to Scramble</button>
+            <button id="solve-btn" class="btn btn-green">Solve Ergo</button>
+        </section>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+
+    <script>
+        const MOVE_COSTS = { 'U': 1.0, 'U\'': 1.0, 'U2': 1.5, 'D': 1.2, 'D\'': 1.2, 'D2': 1.8, 'R': 1.0, 'R\'': 1.0, 'R2': 1.5, 'L': 1.2, 'L\'': 1.2, 'L2': 1.8, 'F': 1.5, 'F\'': 1.5, 'F2': 2.2, 'B': 2.0, 'B\'': 2.0, 'B2': 3.0 };
+        const BASIC_MOVES = ['U', 'D', 'R', 'L', 'F', 'B'];
+
+        class BinaryHeap {
+            constructor() { this.heap = []; }
+            push(node) {
+                this.heap.push(node); let idx = this.heap.length - 1;
+                while (idx > 0) { let p = (idx - 1) >>> 1; if (this.heap[idx].priority >= this.heap[p].priority) break;[this.heap[idx], this.heap[p]] = [this.heap[p], this.heap[idx]]; idx = p; }
+            }
+            pop() {
+                if (!this.heap.length) return null;
+                const top = this.heap[0], last = this.heap.pop();
+                if (this.heap.length) { this.heap[0] = last; let i = 0; while (true) { let l = (i << 1) + 1, r = (i << 1) + 2, b = i; if (l < this.heap.length && this.heap[l].priority < this.heap[b].priority) b = l; if (r < this.heap.length && this.heap[r].priority < this.heap[b].priority) b = r; if (b === i) break;[this.heap[i], this.heap[b]] = [this.heap[b], this.heap[i]]; i = b; } }
+                return top.item;
+            }
+            isEmpty() { return !this.heap.length; }
+        }
+
+        class Solver {
+            static getCost(move, prevMove) {
+                let cost = MOVE_COSTS[move] || 1.0;
+                if (prevMove) {
+                    const p = prevMove[0], m = move[0];
+                    if ((p === 'F' && m === 'B') || (p === 'B' && m === 'F')) cost += 1.5;
+                    if ((p === 'L' && m === 'R') || (p === 'R' && m === 'L')) cost += 0.5;
+                }
+                return cost;
+            }
+
+            static getInitialState() {
+                return {
+                    ep: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], eo: Array(12).fill(0),
+                    cp: [0, 1, 2, 3, 4, 5, 6, 7], co: Array(8).fill(0)
+                };
+            }
+
+            static rotate(s, face) {
+                const ep = [...s.ep], eo = [...s.eo], cp = [...s.cp], co = [...s.co];
+                const T = {
+                    'U': { ei: [0, 3, 2, 1], ci: [0, 3, 2, 1], ee: [0, 0, 0, 0], cc: [0, 0, 0, 0] },
+                    'D': { ei: [8, 11, 10, 9], ci: [4, 7, 6, 5], ee: [0, 0, 0, 0], cc: [0, 0, 0, 0] },
+                    'R': { ei: [1, 7, 9, 4], ci: [1, 6, 5, 2], ee: [0, 0, 0, 0], cc: [2, 1, 2, 1] },
+                    'L': { ei: [3, 11, 6, 5], ci: [0, 7, 4, 3], ee: [0, 0, 0, 0], cc: [2, 1, 2, 1] },
+                    'F': { ei: [2, 5, 8, 4], ci: [3, 4, 5, 2], ee: [1, 1, 1, 1], cc: [1, 2, 1, 2] },
+                    'B': { ei: [0, 6, 10, 7], ci: [1, 0, 7, 6], ee: [1, 1, 1, 1], cc: [1, 2, 1, 2] }
+                }[face[0]];
+                if (!T) return s;
+
+                const res = { ep: [...s.ep], eo: [...s.eo], cp: [...s.cp], co: [...s.co] };
+                for (let i = 0; i < 4; i++) {
+                    const to = T.ei[i], from = T.ei[(i + 3) % 4];
+                    res.ep[to] = ep[from]; res.eo[to] = (eo[from] + T.ee[i]) % 2;
+                    const cto = T.ci[i], cfrom = T.ci[(i + 3) % 4];
+                    res.cp[cto] = cp[cfrom]; res.co[cto] = (co[cfrom] + T.cc[i]) % 3;
+                }
+                return res;
+            }
+
+            static applyMove(s, m) { let f = m[0], n = m.endsWith('2') ? 2 : (m.endsWith("'") ? 3 : 1); let c = s; for (let i = 0; i < n; i++) c = this.rotate(c, f); return c; }
+            static applyMoves(s, moves) { let c = s; moves.forEach(m => c = this.applyMove(c, m)); return c; }
+
+            static heuristic(s, target, goalMode) {
+                let d = 0;
+                [8, 9, 10, 11].forEach(i => { if (s.ep[i] !== target.ep[i] || s.eo[i] !== target.eo[i]) d++; });
+                if (goalMode === 'xcross') {
+                    let m = 4;
+                    [[4, 5], [5, 4], [7, 6], [6, 7]].forEach(([ei, ci]) => {
+                        let p = (s.ep[ei] !== target.ep[ei] || s.eo[ei] !== target.eo[ei] ? 1 : 0) + (s.cp[ci] !== target.cp[ci] || s.co[ci] !== target.co[ci] ? 1 : 0);
+                        if (p < m) m = p;
+                    });
+                    d += m;
+                }
+                return d * 0.8;
+            }
+
+            static solve(scr, cMode, gMode) {
+                let best = { path: ["Błąd"], cost: Infinity };
+                let s = this.getInitialState(); scr.forEach(m => s = this.applyMove(s, m));
+                let t = this.getInitialState();
+
+                const res = this.search(s, t, gMode, best.cost);
+                if (res.path[0] !== "Błąd") {
+                    best = res;
+                    best.colorName = "Biały Dół (Manualne Zwrócenie)";
+                }
+                return best;
+            }
+
+            static search(start, target, goal, limit) {
+                let q = new BinaryHeap(), vis = new Map(), nodes = 0;
+                q.push({ item: { s: start, path: [], cost: 0 }, priority: this.heuristic(start, target, goal) });
+                const max = (goal === 'xcross' ? 120000 : 50000);
+
+                while (!q.isEmpty()) {
+                    let { s, path, cost } = q.pop();
+                    if (cost >= limit) continue;
+
+                    let solved = true;
+                    [8, 9, 10, 11].forEach(i => { if (s.ep[i] !== target.ep[i] || s.eo[i] !== target.eo[i]) solved = false; });
+
+                    if (solved) {
+                        if (goal === 'cross') return { path, cost };
+                        if ([[4, 5], [5, 4], [7, 6], [6, 7]].some(([ei, ci]) => s.ep[ei] === target.ep[ei] && s.eo[ei] === target.eo[ei] && s.cp[ci] === target.cp[ci] && s.co[ci] === target.co[ci])) {
+                            return { path, cost };
+                        }
+                    }
+
+                    let k = s.ep.join(',') + ';' + s.eo.join(',') + ';' + s.cp.join(',') + ';' + s.co.join(',');
+                    const prev_cost = vis.get(k); if (prev_cost !== undefined && prev_cost <= cost) continue; vis.set(k, cost);
+
+                    if (++nodes > max) break;
+                    const prev = path[path.length - 1];
+                    for (let m of Object.keys(MOVE_COSTS)) {
+                        if (prev && prev[0] === m[0]) continue;
+                        let ns = this.applyMove(s, m), nc = cost + this.getCost(m, prev);
+                        if (nc < limit) q.push({ item: { s: ns, path: [...path, m], cost: nc }, priority: nc + this.heuristic(ns, target, goal) });
+                    }
+                }
+                return { path: ["Błąd"], cost: Infinity };
+            }
+        }
+
+        class Cube {
+            constructor(container) {
+                this.container = container; this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.container.appendChild(this.renderer.domElement);
+
+                this.camera.position.set(4, 4, 6);
+                this.controls = new THREE.TrackballControls(this.camera, this.renderer.domElement);
+                this.controls.rotateSpeed = 4.0; this.controls.zoomSpeed = 1.2; this.controls.panSpeed = 0.8;
+
+                const amb = new THREE.AmbientLight(0xffffff, 0.6); this.scene.add(amb);
+                const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+                dir.position.set(5, 10, 5); dir.castShadow = true; this.scene.add(dir);
+
+                this.cubies = []; this.moveQueue = []; this.isRotating = false;
+                this.init();
+                this.animate();
+            }
+
+            init() {
+                this.cubies.forEach(c => this.scene.remove(c)); this.cubies = [];
+                const geom = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+
+                // Set D to White and U to Yellow. This perfectly aligns the visual engine with the Solver's fixed target
+                // where the initial target matches solving D-face pieces.
+                const colors = { U: 0xffd500, D: 0xffffff, F: 0x009e60, B: 0x0051ba, R: 0xc41e3a, L: 0xff5800 };
+
+                for (let x = -1; x <= 1; x++) {
+                    for (let y = -1; y <= 1; y++) {
+                        for (let z = -1; z <= 1; z++) {
+                            const mats = [
+                                new THREE.MeshLambertMaterial({ color: x === 1 ? colors.R : 0x222222 }),
+                                new THREE.MeshLambertMaterial({ color: x === -1 ? colors.L : 0x222222 }),
+                                new THREE.MeshLambertMaterial({ color: y === 1 ? colors.U : 0x222222 }),
+                                new THREE.MeshLambertMaterial({ color: y === -1 ? colors.D : 0x222222 }),
+                                new THREE.MeshLambertMaterial({ color: z === 1 ? colors.F : 0x222222 }),
+                                new THREE.MeshLambertMaterial({ color: z === -1 ? colors.B : 0x222222 })
+                            ];
+                            const mesh = new THREE.Mesh(geom, mats);
+                            mesh.position.set(x, y, z);
+                            mesh.castShadow = true; mesh.receiveShadow = true;
+                            this.scene.add(mesh); this.cubies.push(mesh);
+                        }
+                    }
+                }
+            }
+
+            reset() { this.init(); this.moveQueue = []; this.isRotating = false; }
+            queueMove(moves) {
+                if (Array.isArray(moves)) this.moveQueue.push(...moves);
+                else this.moveQueue.push(moves);
+            }
+
+            rotateCube(move, speedLevel) {
+                const face = move[0], count = move.includes('2') ? 2 : (move.includes("'") ? -1 : 1);
+                let axis = (face === 'U' || face === 'D' || face === 'y') ? 'y' : (face === 'R' || face === 'L' || face === 'x') ? 'x' : 'z';
+                let layer = (face === 'U' || face === 'R' || face === 'F') ? 1 : -1;
+                let dir = (face === 'U' || face === 'R' || face === 'F' || face === 'x' || face === 'y' || face === 'z') ? -1 : 1;
+                if (face === 'z') dir = 1;
+
+                let moving = [];
+                if (['x', 'y', 'z'].includes(face)) moving = this.cubies;
+                else moving = this.cubies.filter(c => Math.abs(c.position[axis] - layer) < 0.1);
+
+                const group = new THREE.Group();
+                this.scene.add(group);
+                moving.forEach(c => group.add(c));
+
+                const targetAngle = (Math.PI / 2) * dir * count;
+                const duration = 300 / speedLevel;
+                const start = performance.now();
+                const startAngle = group.rotation[axis];
+
+                const ease = t => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+                return new Promise(res => {
+                    const anim = (time) => {
+                        let t = (time - start) / duration;
+                        if (t >= 1) {
+                            group.rotation[axis] = startAngle + targetAngle;
+                            group.updateMatrixWorld();
+                            moving.forEach(c => {
+                                this.scene.attach(c);
+                                c.position.x = Math.round(c.position.x);
+                                c.position.y = Math.round(c.position.y);
+                                c.position.z = Math.round(c.position.z);
+                            });
+                            this.scene.remove(group);
+                            res();
+                        } else {
+                            group.rotation[axis] = startAngle + targetAngle * ease(t);
+                            requestAnimationFrame(anim);
+                        }
+                    };
+                    requestAnimationFrame(anim);
+                });
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                this.controls.update();
+
+                if (!this.isRotating && this.moveQueue.length > 0) {
+                    this.isRotating = true;
+                    const speed = parseInt(document.getElementById('speed-select').value);
+                    this.rotateCube(this.moveQueue.shift(), speed).then(() => this.isRotating = false);
+                }
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        window.onload = () => {
+            const cube = new Cube(document.getElementById('canvas-container'));
+            let currentScramble = [];
+            let scrambleState = [];
+
+            const scrambleBtn = document.getElementById('scramble-btn');
+            const solveBtn = document.getElementById('solve-btn');
+            const solveInfo = document.getElementById('solve-info');
+            const backBtn = document.getElementById('back-btn');
+            const loadingPanel = document.getElementById('loading');
+
+            scrambleBtn.addEventListener('click', () => {
+                cube.reset(); currentScramble = [];
+                for (let i = 0; i < 10; i++) {
+                    let m = BASIC_MOVES[Math.floor(Math.random() * BASIC_MOVES.length)];
+                    let mod = Math.random() > 0.5 ? "'" : (Math.random() > 0.8 ? "2" : "");
+                    currentScramble.push(m + mod);
+                }
+                scrambleState = [...currentScramble];
+                solveInfo.style.display = 'none';
+                backBtn.style.display = 'none';
+                solveBtn.style.display = 'inline-block';
+                cube.queueMove(currentScramble);
+            });
+
+            solveBtn.addEventListener('click', () => {
+                if (currentScramble.length === 0) return;
+                loadingPanel.style.display = 'flex';
+                // A maly timeout enables loading screen render
+                setTimeout(() => {
+                    const result = Solver.solve(currentScramble, "white", document.getElementById('goal-select').value);
+                    loadingPanel.style.display = 'none';
+                    if (result.path[0] !== "Błąd") {
+                        document.getElementById('solve-path').innerText = result.path.join(' ');
+                        document.getElementById('solve-cost').innerText = result.cost.toFixed(1) + ' (' + result.colorName + ')';
+                        solveInfo.style.display = 'flex';
+                        solveBtn.style.display = 'none';
+                        backBtn.style.display = 'inline-block';
+                        cube.queueMove(result.path);
+                    } else {
+                        alert('Timeout: Zbyt głębokie poszukiwania dla silnika JS. Spróbuj Scramble ponownie.');
+                    }
+                }, 100);
+            });
+
+            backBtn.addEventListener('click', () => {
+                cube.reset();
+                cube.queueMove(scrambleState);
+                solveBtn.style.display = 'inline-block';
+                backBtn.style.display = 'none';
+                solveInfo.style.display = 'none';
+            });
+            window.addEventListener('resize', () => {
+                cube.camera.aspect = window.innerWidth / window.innerHeight;
+                cube.camera.updateProjectionMatrix();
+                cube.renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        };
+    </script>
+</body>
+
+</html>
